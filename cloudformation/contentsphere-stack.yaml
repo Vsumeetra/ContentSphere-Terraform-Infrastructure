@@ -1,0 +1,131 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: ContentSphere Infrastructure using AWS CloudFormation
+
+Parameters:
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id
+
+Resources:
+  ContentSphereVPC:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.20.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-VPC
+
+  ContentSphereSubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref ContentSphereVPC
+      CidrBlock: 10.20.1.0/24
+      MapPublicIpOnLaunch: true
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-Subnet
+
+  ContentSphereIGW:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-IGW
+
+  AttachIGW:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref ContentSphereVPC
+      InternetGatewayId: !Ref ContentSphereIGW
+
+  ContentSphereRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref ContentSphereVPC
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: AttachIGW
+    Properties:
+      RouteTableId: !Ref ContentSphereRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref ContentSphereIGW
+
+  SubnetRouteAssociation:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref ContentSphereSubnet
+      RouteTableId: !Ref ContentSphereRouteTable
+
+  ContentSphereSG:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Allow HTTP traffic
+      VpcId: !Ref ContentSphereVPC
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-SG
+
+  ContentSphereInstance:
+    Type: AWS::EC2::Instance
+    Properties:
+      ImageId: !Ref LatestAmiId
+      InstanceType: t3.micro
+      SubnetId: !Ref ContentSphereSubnet
+      SecurityGroupIds:
+        - !Ref ContentSphereSG
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-EC2
+
+  ContentSphereEIP:
+    Type: AWS::EC2::EIP
+    Properties:
+      Domain: vpc
+      InstanceId: !Ref ContentSphereInstance
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-EIP
+
+  ContentSphereBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: true
+        RestrictPublicBuckets: true
+      Tags:
+        - Key: Name
+          Value: ContentSphere-CF-Bucket
+
+Outputs:
+  InstanceId:
+    Description: CloudFormation EC2 Instance ID
+    Value: !Ref ContentSphereInstance
+
+  PublicIP:
+    Description: CloudFormation Elastic IP
+    Value: !Ref ContentSphereEIP
+
+  BucketName:
+    Description: CloudFormation S3 Bucket
+    Value: !Ref ContentSphereBucket
+
+  VpcId:
+    Description: CloudFormation VPC ID
+    Value: !Ref ContentSphereVPC

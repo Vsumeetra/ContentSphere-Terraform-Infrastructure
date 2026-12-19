@@ -1,0 +1,5 @@
+aws_region    = "ap-south-1"
+instance_type = "t3.micro"
+student_name  = "Name"
+batch_code    = "Batch Code"
+environment   = "Development"

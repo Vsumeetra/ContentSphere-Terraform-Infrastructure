@@ -1,0 +1,28 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!terraform.tfvars.example
+*.pem
+*.key
+crash.log
+override.tf
+override.tf.json
+node_modules/
+cdk.out/
+
+# AWS credentials
+.aws/
+credentials
+config
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# CDK generated files
+cdk.context.json
+
+# Logs
+*.log
